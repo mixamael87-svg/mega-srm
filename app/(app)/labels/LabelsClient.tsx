@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { LabelsDialog, type LabelList } from '@/ui/LabelsDialog';
 
 type LabelSet = { id: number; name: string; count: number };
 type Label = {
@@ -22,6 +23,7 @@ export function LabelsClient({ isAdmin }: { isAdmin: boolean }) {
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Label | 'new' | null>(null);
   const [error, setError] = useState('');
+  const [printList, setPrintList] = useState<LabelList | null>(null);
 
   const loadSets = async () => {
     const res = await fetch('/api/label-sets');
@@ -55,6 +57,16 @@ export function LabelsClient({ isAdmin }: { isAdmin: boolean }) {
   }
   const helpers = labels.filter(l => !l.sku);
   const titleById = new Map(labels.map(l => [l.id, l.sku ?? l.title]));
+  const setName = sets.find(s => s.id === setId)?.name ?? '';
+  /** Print dialog for one article (qty 1) or, without an article, an empty list to fill by hand. */
+  function openPrint(l?: Label) {
+    if (!setId) return;
+    const extra = l?.extraLabelId ? helpers.find(h => h.id === l.extraLabelId) : undefined;
+    setPrintList({
+      setId, setName, title: l ? l.sku! : 'список',
+      rows: l ? [{ sku: l.sku!, name: nameOf(l), qty: 1, status: 'ok', extra: extra && !extra.noPrint ? (extra.title || 'додаткова') : null }] : [],
+    });
+  }
 
   return (
     <>
@@ -62,6 +74,7 @@ export function LabelsClient({ isAdmin }: { isAdmin: boolean }) {
         <h1 style={{ margin: 0 }}>Наклейки</h1>
         <div className="row">
           <button onClick={addSet}>+ Набір</button>
+          <button disabled={!setId} onClick={() => openPrint()}>Друк за списком</button>
           <button className="primary" disabled={!setId} onClick={() => { setEdit('new'); setError(''); }}>+ Нова наклейка</button>
         </div>
       </div>
@@ -103,12 +116,16 @@ export function LabelsClient({ isAdmin }: { isAdmin: boolean }) {
                   {l.showMark && <span className="pill">знак</span>}{' '}
                   {!l.fits && <span className="pill warn">⚠ не вміщається</span>}
                 </td>
-                <td className="num"><button onClick={() => { setEdit(l); setError(''); }}>Змінити</button></td>
+                <td className="num">
+                  {l.sku && <button disabled={l.noPrint} title={l.noPrint ? 'Позначено «не друкувати»' : undefined} onClick={() => openPrint(l)}>Друкувати</button>}{' '}
+                  <button onClick={() => { setEdit(l); setError(''); }}>Змінити</button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {printList && <LabelsDialog key={`${printList.setId}-${printList.title}`} list={printList} onClose={() => setPrintList(null)} />}
     </>
   );
 }
