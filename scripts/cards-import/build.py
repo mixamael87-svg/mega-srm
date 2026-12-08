@@ -20,6 +20,14 @@ LABELS = ROOT / 'data/labels/zagalna.json'
 
 MANUFACTURER = ('Виробник: «YIWU ZHUOSHUN IMPORT&EXPORT CO., LTD» (Іву Чжуошан Імпорт та Експорт Ко., ЛТД), Китай.\n'
                 'Адреса виробника: Рум 8907, № 1399, Чоучжоу Норс роад, Чоу Ченг стріт, Іву, Чжецзян, КНР.')
+MANUFACTURER_DONGGUAN = ('Виробник: «Dongguan Jingbao Baby Toy Products Co., Ltd.» (Дунгуань Цзіньбао Бейбі Той Продактс Ко., Лтд), Китай.\n'
+                         'Адреса виробника: кімната 101, корпус 1, № 13, дорога Валяо, містечко Чашань, Дунгуань, Гуандун, КНР.')
+CLAIMS = 'Претензії від споживачів приймає імпортер.'
+NOT_ASSESSED = 'Не підлягає оцінці відповідності в Україні.'
+CHOKING = 'Небезпека вдавитися.'
+# no «Загальна» label: add the choking warning by analogy for mouth / small items (owner checks in review)
+CHOKING_SERIES = re.compile(r'^(00\d\d|04\d\d|0500|0503|0516|052[5-7]|0706|0707|0716)$')
+TEETHER_CARE = 'Перед кожним використанням мити теплою водою з милом і ретельно ополіскувати.'
 IMPORTER = 'Імпортер: ТОВ «Кузкас», Україна, 61200, Харківська обл., м. Харків, пр. Героїв Харкова, буд. 247-Б.\nКонтакти: kuzkas@ukr.net'
 MADE = 'Виготовлено: 02.2026. Номер партії відповідає даті виготовлення.'
 SHELF = 'Термін придатності необмежений.'
@@ -53,8 +61,21 @@ TYPOS = [
     (r' - ', ' — '), (r' – ', ' — '), (r'^В комплекті', 'У комплекті'),
     (r'Завдяки гумкам зверху і знизу, наколінники будуть надійно триматися', 'Завдяки гумкам зверху і знизу наколінники надійно тримаються'),
     (r'№(\d)', r'№ \1'), (r'щоб продезінфікувати\.', 'щоб продезінфікувати її.'),
+    # second proofreading 08.12
+    (r"(?<=[А-Яа-яІіЇїЄєҐґ])'(?=[А-Яа-яІіЇїЄєҐґ])", '’'),
+    (r'Призначення: підходить для', 'Призначення: для'),
+    (r'без ризику вдавитися їжею', 'зі зниженим ризиком вдавитися їжею'),
+    (r'^(?:Увага|Попередження)! Уважно оглядайте виріб перед кожним використанням\.', 'Увага! Перед кожним використанням оглядайте виріб на наявність пошкоджень.'),
+    (r'Не стерилізуйте в мікрохвильовій печі', 'Не стерилізувати в мікрохвильовій печі'),
+    (r'як при контакті з теплою водою з’явиться', 'як від контакту з теплою водою з’являється'),
+    (r'^Всередині', 'Усередині'), (r'Рекомендований вік використання: 0\+ місяців\.', 'Рекомендований вік: з народження.'),
+    (r'ефективно захищають дитину від можливості ураження', 'захищають дитину від ураження'),
+    (r'Не призначено для дітей до', 'Не призначено для дітей віком до'),
+    (r'^Батарейка та наліпка для вертикального кріплення в комплекті\.', 'У комплекті: батарейка та наліпка для вертикального кріплення.'),
+    (r'Не є медичним виробом та не призначений для медичного застосування!', 'Не є медичним виробом і не призначений для медичного застосування.'),
+    (r'^Після кожного використання ретельно просушувати\.', 'Після кожного використання промивати чистою водою і ретельно просушувати.'),
 ]
-TITLE_FIXES = [(r' в футлярі', ' у футлярі'), (r'без футляру', 'без футляра'),
+TITLE_FIXES = [(r'\((\d+) шт\)', r'(\1 шт.)'), (r'^Ложка-контейнер 90 \(мл\)$', 'Ложка-контейнер, 90 мл'), (r' в футлярі', ' у футлярі'), (r'без футляру', 'без футляра'),
                (r'приборів виделка і ложка в контейнері', 'приладів (виделка і ложка) у контейнері'),
                (r'Розвиваючий', 'Розвивальний'), (r'(\d)-(?:х|ти) слойні', r'\1-шарові'),
                (r'до горщика (Тварини|Казкові)$', r'до горщика «\1»'),
@@ -128,7 +149,7 @@ def is_name_line(line: str, title: str) -> bool:
     return bool(first) and first == re.sub(r'[^\w]', '', title.split()[0]).lower()
 
 
-def clean(sku: str | None, title: str, text: str, notes: list[str]) -> str:
+def clean(sku: str | None, title: str, text: str, notes: list[str], lab: dict | None = None) -> str:
     had_tm = 'на замовлення ТМ' in text
     had_decl = 'ДЕКЛАРАЦІЯ ПРО ВІДПОВІДНІСТЬ' in text.upper()
     lines = [INVISIBLE.sub(' ', l).strip() for l in text.replace('\r\n', '\n').split('\n')]
@@ -143,6 +164,12 @@ def clean(sku: str | None, title: str, text: str, notes: list[str]) -> str:
             continue
         body.append(l)
     out = '\n'.join(body)
+    lt0 = lab['text'] if lab else ''
+    if lab and 'Матеріал' not in out:
+        m = re.search(r'Склад(?: матеріалу)?:\s*(.+?\.)(?=\s|$)', lt0.replace('\n', ' '))
+        if m:
+            out = (f'Матеріал: {m.group(1)}\n' + out).strip()
+            notes.append('склад узято з наклейки')
     for pat, rep in TYPOS:
         out = re.sub(pat, rep, out, flags=re.M)
     out = re.sub(r'^(Матеріал: [^\n]*?[^.!\n])$', r'\1.', out, flags=re.M)
@@ -153,12 +180,32 @@ def clean(sku: str | None, title: str, text: str, notes: list[str]) -> str:
             raise SystemExit(f'{sku}: line fix did not apply: {old[:50]}')
         out = out.replace(old, new)
     out = quotes(out)
+    lt = lab['text'] if lab else ''
+    # warnings as on the «Загальна» label of the same sku (owner's marking of 04.12)
+    choking = CHOKING in lt if lab else bool(sku and CHOKING_SERIES.match(sku))
+    if choking and CHOKING not in out:
+        out = re.sub(r'^(Увага!|Застереження:)$', r'\1\n' + CHOKING, out, count=1, flags=re.M) if re.search(r'^(Увага!|Застереження:)$', out, re.M) else out + '\nУвага! ' + CHOKING
+        if not lab:
+            notes.append('додано «Небезпека вдавитися.» за аналогією (наклейки в «Загальній» немає)')
+    # care: teethers get washing instructions (Держпродспоживслужба: правила обробки обов’язкові)
+    if sku and re.match(r'^04\d\d$', sku) and not re.search(r'мити', out):
+        out = re.sub(r'^(Використовувати лише за призначенням\.)$', r'\1\n' + TEETHER_CARE, out, count=1, flags=re.M)
+        notes.append('додано правило догляду (миття) — перевірте, чи можна кип’ятити/стерилізувати')
     tail = [MADE, SHELF]
     if had_decl:
         tail.append(DECL)
+    if NOT_ASSESSED in lt:
+        tail.append(NOT_ASSESSED)
     if had_tm:
         tail.append('Виготовлено на замовлення ТМ «MegaZayka».')
-    tail += [MANUFACTURER, IMPORTER]
+    dongguan = 'Dongguan' in lt
+    tail += [MANUFACTURER_DONGGUAN if dongguan else MANUFACTURER, IMPORTER]
+    if CLAIMS in lt:
+        tail.append(CLAIMS)
+    if dongguan and 'YIWU' in text:
+        notes.append('виробник Dongguan Jingbao (як на наклейці), у таблиці було YIWU')
+    if not lab and sku and sku.startswith('09') and 'YIWU' in text:
+        notes.append('виробник YIWU з таблиці; на наклейках іграшок для купання 0909/0935 — Dongguan Jingbao: перевірте')
     return (out + '\n' + '\n'.join(tail)).strip()
 
 
@@ -184,7 +231,7 @@ def build(export: str):
             age = la
         if not age and sku:
             notes.append('вік не вказано')
-        text = clean(sku, title, text_raw, notes) if text_raw.strip() else ''
+        text = clean(sku, title, text_raw, notes, lab) if text_raw.strip() or lab else ''
         if not text:
             notes.append('немає тексту')
         elif text.startswith(MADE):
@@ -200,6 +247,12 @@ def build(export: str):
             text = re.sub(r'до (\d+) місяців', fix, text)
         if sku == '0729':
             notes.append('прибрано рекламне твердження «ефективний метод лікування хвороб» — перевірте, чи потрібна реєстрація/декларація як медвиробу')
+        if text and not re.search(r'мити|миття|промива|чист|прат', text):
+            notes.append('немає правил догляду (миття/чищення/прання) — Держпродспоживслужба вимагає; дайте формулювання')
+        if 'стерилізувати' in text and 'Не кип’ятити' in text:
+            notes.append('суперечність: «мити та стерилізувати» і «не кип’ятити / не в мікрохвильовій печі» — уточніть, як стерилізувати')
+        if 'санітарно-епідеміологічної експертизи' in text:
+            notes.append('висновок СЕЕ від 10.11.2021 — перевірте, чи актуальний і чи потрібен на картці')
         if '2025' in text_raw:
             notes.append('у таблиці рік 2025 → «Виготовлено: 02.2026» (як на наклейках)')
         show = bool(lab['showMark']) if lab else ('ДЕКЛАРАЦІЯ ПРО ВІДПОВІДНІСТЬ' in text_raw.upper())
