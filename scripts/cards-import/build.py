@@ -157,7 +157,7 @@ def clean(sku: str | None, title: str, text: str, notes: list[str], lab: dict | 
     for l in lines:
         if not l or SERVICE.search(l) or DROP_LINE.match(l) or is_name_line(l, title) or 'ТМ "MegaZayka"' in l and len(l) < 90:
             continue
-        if re.match(r'^(megazayka\.ua|Наколінники New 2 \(шт\.\).*)$', l):
+        if re.match(r'^(megazayka\.ua|Наколінники New 2 \(шт\.\).*|Висновок державної\s+санітарно-епідеміологічної експертизи.*)$', l):  # СЕЕ: owner 08.12 — не вказувати
             continue
         if body and not re.search(r'[.!?:;)]$', body[-1]) and re.match(r'^[a-zа-яіїєґ]', l):
             body[-1] += ' ' + l  # a sentence broken across lines in the sheet
@@ -251,8 +251,8 @@ def build(export: str):
             notes.append('немає правил догляду (миття/чищення/прання) — Держпродспоживслужба вимагає; дайте формулювання')
         if 'стерилізувати' in text and 'Не кип’ятити' in text:
             notes.append('суперечність: «мити та стерилізувати» і «не кип’ятити / не в мікрохвильовій печі» — уточніть, як стерилізувати')
-        if 'санітарно-епідеміологічної експертизи' in text:
-            notes.append('висновок СЕЕ від 10.11.2021 — перевірте, чи актуальний і чи потрібен на картці')
+        if 'санітарно-епідеміологічної експертизи' in text_raw:
+            notes.append('прибрано висновок СЕЕ від 10.11.2021 (рішення власника 08.12)')
         if '2025' in text_raw:
             notes.append('у таблиці рік 2025 → «Виготовлено: 02.2026» (як на наклейках)')
         show = bool(lab['showMark']) if lab else ('ДЕКЛАРАЦІЯ ПРО ВІДПОВІДНІСТЬ' in text_raw.upper())
