@@ -4,8 +4,8 @@ import { send, type Card } from './api';
 
 type BarcodeMode = 'auto' | 'manual' | 'none';
 
-export function CardForm({ card, isAdmin, onSaved, onCancel, onError, onDelete }: {
-  card: Card | null; isAdmin: boolean;
+export function CardForm({ card, isAdmin, hasTemplate, onSaved, onCancel, onError, onDelete }: {
+  card: Card | null; isAdmin: boolean; hasTemplate: boolean;
   onSaved: (c: Card) => Promise<void>; onCancel: () => void; onError: (e: string) => void; onDelete: (c: Card) => Promise<void>;
 }) {
   const [sku, setSku] = useState(card?.sku ?? '');
@@ -70,6 +70,13 @@ export function CardForm({ card, isAdmin, onSaved, onCancel, onError, onDelete }
             {card && isAdmin && <button type="button" onClick={() => onDelete(card)}>Видалити</button>}
           </div>
         </div>
+        {card && hasTemplate && (
+          <div>
+            <label>Як буде надруковано</label>
+            <iframe title="Перегляд картки" className="card-preview" src={`/api/cards/${card.id}/pdf?v=${encodeURIComponent(card.updatedAt)}#toolbar=0&view=Fit`} />
+            <div><a href={`/api/cards/${card.id}/pdf?download=1`}>Завантажити PDF</a></div>
+          </div>
+        )}
         {labelText !== null && (
           <div style={{ width: 300 }}>
             <label>Текст наклейки цього артикулу</label>

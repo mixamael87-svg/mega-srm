@@ -37,3 +37,4 @@ tr.mix > td { background: var(--mix); }
 details summary { cursor:pointer; color:var(--muted, #666); }
 .drop { display:block; border:2px dashed var(--line); border-radius:8px; padding:16px; text-align:center; cursor:pointer; background:#fff; }
 .drop:hover, .drop.drag { border-color: var(--accent); background:#eef5f2; }
+.card-preview { width:380px; height:380px; border:1px solid var(--line); border-radius:8px; background:#fff; }

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { PDFDocument, cmyk } from 'pdf-lib';
 
 async function signIn(page: Page) {
   await page.goto('/login');
@@ -31,7 +32,7 @@ test('cards: create, receive, write off, adjust, journal, inventory', async ({ p
   const row = page.getByRole('row').filter({ hasText: '0001' });
   await expect(row).toContainText('6м+');
   await expect(row).toContainText('4826077000011');
-  const balance = row.getByRole('cell').nth(4);
+  const balance = row.getByRole('cell').nth(5); // 0 checkbox, 1 sku, 2 title, 3 age, 4 barcode, 5 balance
 
   await moveDialog(page, '+ Оприходувати', 'Кількість', '100');
   await expect(balance).toHaveText('100');
@@ -57,4 +58,26 @@ test('cards: create, receive, write off, adjust, journal, inventory', async ({ p
 
   await page.getByRole('tab', { name: 'Картки' }).click();
   await expect(balance).toHaveText('0');
+});
+
+test('cards: admin uploads the template, sees the preview and downloads selected cards', async ({ page }) => {
+  await signIn(page);
+  const MM = 72 / 25.4;
+  const d = await PDFDocument.create();
+  d.addPage([100 * MM, 100 * MM]).drawRectangle({ x: 0, y: 0, width: 100 * MM, height: 100 * MM, color: cmyk(0.2, 0, 0.05, 0) });
+  const tpl = Buffer.from(await d.save());
+
+  await page.getByRole('button', { name: 'Шаблон картки' }).click();
+  await page.getByLabel('Файл шаблону (PDF)').setInputFiles({ name: 'Картки.pdf', mimeType: 'application/pdf', buffer: tpl });
+  await page.getByRole('button', { name: 'Завантажити шаблон' }).click();
+  await expect(page.getByText('Активний шаблон: Картки.pdf')).toBeVisible();
+
+  const row = page.getByRole('row').filter({ hasText: '0001' });
+  await row.getByRole('button', { name: 'Змінити' }).click();
+  await expect(page.locator('iframe[title="Перегляд картки"]')).toBeVisible();
+
+  await row.getByRole('checkbox', { name: 'Вибрати' }).check();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'PDF вибраних' }).click();
+  expect((await download).suggestedFilename()).toBe('Картка 0001 Ніблер.pdf');
 });

@@ -13,3 +13,6 @@ export const cardService = () => createCardService(prisma);
 import { createCardStockService } from './cardStock';
 
 export const cardStockService = () => createCardStockService(prisma);
+import { createCardTemplateService } from './cardTemplates';
+
+export const cardTemplateService = () => createCardTemplateService(prisma);
