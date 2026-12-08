@@ -103,6 +103,53 @@ LINE_FIXES = {
 ('Лікарський препарат (рідина) проходить крізь мембрану, перетворюючись на аерозоль. Саме ці частинки можуть досягати нижніх відділів дихальних шляхів та підвищити ефективність лікування. Пристрій виконаний із якісного пластику, матеріал масок — силікон.',
               'Лікарський препарат (рідина) проходить крізь мембрану й перетворюється на аерозоль, частинки якого досягають нижніх відділів дихальних шляхів. Пристрій виготовлено з якісного пластику, маски — силіконові.')],
 }
+# care wording agreed with the owner 08.12 (modelled on Canpol instructions); replaces «мити та стерилізувати» / «не кип’ятити»
+CARE = {
+    '0925': 'Догляд: перед першим використанням облити окропом. Не кип’ятити, не стерилізувати. Після кожного використання мити в теплій воді з м’яким миючим засобом, ретельно ополіскувати та просушувати, щоб усередині не з’явилася пліснява.',
+    '0712': 'Догляд: перед першим і після кожного використання розібрати, мити наконечник, контейнер і трубку теплою водою з м’яким миючим засобом, ретельно ополіскувати та висушити. Не кип’ятити, не стерилізувати в мікрохвильовій печі.',
+    '0726': 'Догляд: після кожного використання зняти силіконову насадку й контейнер, мити теплою водою з м’яким миючим засобом, ополіскувати та висушити. Корпус не занурювати у воду — протирати вологою серветкою. Не кип’ятити, не стерилізувати в мікрохвильовій печі.',
+    '0729': 'Догляд: після кожного використання мити маски й камеру для ліків теплою водою з м’яким миючим засобом, ополіскувати та висушити. Корпус із мембраною не занурювати у воду. Не кип’ятити, не стерилізувати в мікрохвильовій печі.',
+}
+CARE['0927'] = CARE['0925']
+CARE_DROP = re.compile(r'(Перед кожним використанням ретельно мити та стерилізувати\.|(Увага! )?Не кип’ятити!|Не стерилізувати в мікрохвильовій печі[.!])\s*')
+HEADINGS = r'(Увага!|Застереження:|Умови зберігання:|Принцип роботи:|Принцип дії:|Спосіб застосування:|Характеристики:|Будова круга для купання:)'
+MARKING = re.compile(r'^(Виготовлено:|Термін придатності|Декларація|Не підлягає|Виготовлено на замовлення|Виробник:|Адреса виробника:|Імпортер:|Контакти:|Претензії)')
+
+
+def compact(t: str) -> str:
+    """Same words, fewer lines (owner 08.12): a heading and the lines under it make one paragraph; the marking is one paragraph."""
+    out: list[str] = []
+    joining = False
+    for l in t.split('\n'):
+        if re.fullmatch(HEADINGS, l):
+            out.append(l); joining = True; continue
+        if MARKING.match(l):
+            joining = False
+            if out and MARKING.match(out[-1]):
+                out[-1] += ' ' + l
+            else:
+                out.append(l)
+            continue
+        if re.match(r'^([А-ЯІЇЄҐ][а-яіїєґ’ ]+:|Увага!|Важливо!|Попередження!) ', l):
+            joining = False  # a new labelled line («Догляд: …», «Увага! …») is its own paragraph
+        if joining and out:
+            out[-1] += ' ' + (l[0].lower() + l[1:] if out[-1].endswith(':') else l)
+            continue
+        joining = False
+        short = lambda x: len(x) <= 45 and re.match(r'^[А-ЯІЇЄҐ][а-яіїєґ’ ]+: ', x)
+        if out and short(l) and short(out[-1].rsplit('. ', 1)[-1]):
+            out[-1] += ' ' + l  # «Розмір: 7 см. Набір: 5 шт. Матеріал: термовініл.» — one line of short specs
+            continue
+        out.append(l)
+    return '\n'.join(out)
+
+
+def nbsp(t: str) -> str:
+    """No-break space between a number and its unit, and after №."""
+    t = re.sub(r'(\d) (°C|%|мл|см|мм|кг|шт\.)', '\\1\u00a0\\2', t)
+    return re.sub(r'№ (?=\S)', '№\u00a0', t)
+
+
 PANTS_TEXT = ('Багаторазові трусики — це трусики, в яких вшито кілька шарів тканини, що вбирає, і мембранний шар. Після попису рідина залишається в трусиках, не біжить по ногах, а підлога при цьому залишається сухою. Самі трусики залишаються вологими всередині та зовні — важливий момент, що спонукає дитину потерпіти до горщика, адже у мокрих трусиках ходити неприємно.',
               'У багаторазові трусики вшито кілька вбирних шарів тканини і мембранний шар. Рідина залишається в трусиках і не стікає по ніжках, тож підлога лишається сухою. Водночас трусики стають вологими — це спонукає дитину потерпіти до горщика, адже в мокрих трусиках ходити неприємно.')
 for _s in ('0655', '0656', '0657', '0658', '0659', '0660', '0662', '0663'):
@@ -180,6 +227,11 @@ def clean(sku: str | None, title: str, text: str, notes: list[str], lab: dict | 
             raise SystemExit(f'{sku}: line fix did not apply: {old[:50]}')
         out = out.replace(old, new)
     out = quotes(out)
+    if sku in CARE:
+        out = CARE_DROP.sub('', out)
+        out = '\n'.join(l for l in out.split('\n') if l.strip())
+        out += '\n' + CARE[sku]
+        notes.append('догляд замінено на узгоджене формулювання (08.12)')
     lt = lab['text'] if lab else ''
     # warnings as on the «Загальна» label of the same sku (owner's marking of 04.12)
     choking = CHOKING in lt if lab else bool(sku and CHOKING_SERIES.match(sku))
@@ -207,7 +259,10 @@ def clean(sku: str | None, title: str, text: str, notes: list[str], lab: dict | 
         notes.append('виробник Dongguan Jingbao (як на наклейці), у таблиці було YIWU')
     if sku and sku.startswith('09') and 'YIWU' not in lt and 'Dongguan' not in lt and 'YIWU' in text:
         notes.append('виробник Dongguan Jingbao (рішення власника 08.12), у таблиці було YIWU')
-    return (out + '\n' + '\n'.join(tail)).strip()
+    # drop a heading left without lines under it (e.g. «Увага!» after the care lines moved)
+    lines = (out + '\n' + '\n'.join(tail)).strip().split('\n')
+    lines = [l for i, l in enumerate(lines) if not (re.fullmatch(HEADINGS, l) and (i + 1 == len(lines) or re.fullmatch(HEADINGS, lines[i + 1]) or lines[i + 1].startswith(('Увага!', 'Догляд:'))))]
+    return nbsp(compact('\n'.join(lines)))
 
 
 def build(export: str):
@@ -250,7 +305,7 @@ def build(export: str):
             notes.append('прибрано рекламне твердження «ефективний метод лікування хвороб» — перевірте, чи потрібна реєстрація/декларація як медвиробу')
         if text and not re.search(r'мити|миття|промива|чист|прат', text):
             notes.append('немає правил догляду (миття/чищення/прання) — Держпродспоживслужба вимагає; дайте формулювання')
-        if 'стерилізувати' in text and 'Не кип’ятити' in text:
+        if 'стерилізувати та' in text and 'Не кип’ятити' in text:
             notes.append('суперечність: «мити та стерилізувати» і «не кип’ятити / не в мікрохвильовій печі» — уточніть, як стерилізувати')
         if 'санітарно-епідеміологічної експертизи' in text_raw:
             notes.append('прибрано висновок СЕЕ від 10.11.2021 (рішення власника 08.12)')

@@ -72,7 +72,7 @@ function unitWidth(font: PDFFont, s: string): number {
 }
 /** Greedy word wrap of one paragraph; a word wider than the line is split by characters. */
 function wrapParagraph(par: string, font: PDFFont, size: number, width: number): string[] {
-  const words = par.split(/\s+/).filter(Boolean);
+  const words = par.split(/[ \t]+/).filter(Boolean); // a no-break space (U+00A0) keeps «25 °C» together
   const space = unitWidth(font, ' ');
   const wordsW = (s: string) => s.split(' ').reduce((a, w, i) => a + unitWidth(font, w) + (i ? space : 0), 0);
   const fits = (s: string) => wordsW(s) * size <= width;

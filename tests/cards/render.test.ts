@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PDFDocument, PDFName, PDFRawStream, cmyk } from 'pdf-lib';
 import { randomBytes } from 'node:crypto';
-import { cardFits, renderCardsPdf, type CardContent } from '../../src/cards/renderCardPdf';
+import { cardFits, renderCardsPdf, wrapText, type CardContent } from '../../src/cards/renderCardPdf';
 import { BACK_MIN_SIZE, CARD_COLORS, MM } from '../../src/cards/layout';
 
 const CARD = 100 * MM; // 283.465
@@ -147,5 +147,16 @@ describe('renderCardsPdf', () => {
     const text = execFileSync('pdftotext', [path.join(dir, 'c.pdf'), '-'], { encoding: 'utf8' });
     // the back is turned 180°, so pdftotext reads it reversed: look for the digits and the word in either order
     expect(text.replace(/\s+/g, '')).toMatch(/арт\.0422|2240\.тра/);
+  });
+
+  it('a no-break space keeps a number with its unit on one line', async () => {
+    const doc = await PDFDocument.create();
+    doc.registerFontkit((await import('@pdf-lib/fontkit')).default);
+    const font = await doc.embedFont(readFileSync(new URL('../../assets/fonts/Carlito-Regular.ttf', import.meta.url)));
+    const text = 'від +5\u00a0°C до +25\u00a0°C у сухому місці, від +5\u00a0°C до +25\u00a0°C';
+    for (const width of [40, 60, 80, 100]) {
+      const lines = wrapText(text, font, 8, width);
+      expect(lines.some(l => /^°C/.test(l))).toBe(false);
+    }
   });
 });
