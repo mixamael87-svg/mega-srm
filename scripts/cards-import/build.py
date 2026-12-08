@@ -289,7 +289,7 @@ def build(export: str):
             notes.append('вік не вказано')
         text = clean(sku, title, text_raw, notes, lab) if text_raw.strip() or lab else ''
         if not text:
-            notes.append('немає тексту')
+            notes.append('без тексту — так і залишаємо (рішення власника 08.12), текст можна дописати в MEGA SRM')
         elif text.startswith(MADE):
             notes.append('у таблиці лише назва — на картці буде тільки маркування (виробник, імпортер, дата)')
         # the text's "not for children under N months" must agree with the age
@@ -329,7 +329,7 @@ def build(export: str):
         if sku_cell.startswith('До прорізувачів') or not sku_cell and not name.strip():
             continue
         if sku_cell.startswith('пусто'):
-            add(None, 'Універсальна', '', '', '', ['універсальна картка: тексту в таблиці немає — потрібен текст'])
+            add(None, 'Універсальна', '', '', '', ['універсальна картка'])
             continue
         skus = re.findall(r'\d{4}', sku_cell)
         if not skus:
