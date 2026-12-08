@@ -10,3 +10,6 @@ export const labelService = () => createLabelService(prisma);
 import { createCardService } from './cards';
 
 export const cardService = () => createCardService(prisma);
+import { createCardStockService } from './cardStock';
+
+export const cardStockService = () => createCardStockService(prisma);
