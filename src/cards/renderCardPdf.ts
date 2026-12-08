@@ -172,7 +172,7 @@ function drawBack(page: PDFPage, c: CardContent, f: Fonts & { mark: Mark }, over
 
   // title + "арт. NNNN" on the right
   const n = BACK.name;
-  const nameW = (n.w - (c.showMark ? n.markW : 0)) * MM;
+  const nameW = n.w * MM; // the mark sits under the barcode, so the name gets the whole column
   // the «арт.» line is never dropped: the title gets at most the remaining lines (smaller size, then an ellipsis)
   const maxTitle = n.lines - (c.sku ? 1 : 0);
   const title = c.title.trim();
