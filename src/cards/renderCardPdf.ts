@@ -44,6 +44,22 @@ async function embedFonts(doc: PDFDocument): Promise<Fonts & { mark: Mark }> {
   return { regular: regular!, bold: bold!, titleFont: titleFont!, ageFont: ageFont!, digits: digits!, mark: embedMark(doc, b.mark) };
 }
 
+// ---------- template ----------
+/** Page keys that carry editor data, not artwork (Illustrator keeps ~14 MB of AIPrivateData in /PieceInfo). */
+const PRIVATE_KEYS = ['PieceInfo', 'Metadata', 'LastModified', 'Thumb'];
+function stripPage(page: PDFPage) {
+  for (const k of PRIVATE_KEYS) page.node.delete(PDFName.of(k));
+}
+/** Template bytes without editor-private data: only page 1 and the objects it really uses. */
+export async function stripTemplate(bytes: Uint8Array): Promise<Uint8Array> {
+  const src = await PDFDocument.load(bytes, { updateMetadata: false });
+  stripPage(src.getPage(0));
+  const out = await PDFDocument.create({ updateMetadata: false });
+  const [page] = await out.copyPages(src, [0]);
+  out.addPage(page!);
+  return out.save();
+}
+
 // ---------- text layout ----------
 /** Width at 1 pt, cached per font (fontkit layout is slow and wrapping is retried for many sizes). */
 const widthCache = new WeakMap<PDFFont, Map<string, number>>();
@@ -157,9 +173,16 @@ function drawBack(page: PDFPage, c: CardContent, f: Fonts & { mark: Mark }, over
   // title + "арт. NNNN" on the right
   const n = BACK.name;
   const nameW = (n.w - (c.showMark ? n.markW : 0)) * MM;
-  const nameLines = [...(c.title.trim() ? wrapText(c.title.trim(), f.bold, n.size, nameW) : []), ...(c.sku ? [`арт. ${c.sku}`] : [])];
-  let ny = bv(n.y) - n.size * 0.78;
-  for (const l of nameLines.slice(0, 4)) { page.drawText(l, { x: bu(n.x), y: ny, size: n.size, font: f.bold, color: BLACK }); ny -= n.size * n.lead; }
+  // the «арт.» line is never dropped: the title gets at most the remaining lines (smaller size, then an ellipsis)
+  const maxTitle = n.lines - (c.sku ? 1 : 0);
+  const title = c.title.trim();
+  let nsize = n.size;
+  let tl = title ? wrapText(title, f.bold, nsize, nameW) : [];
+  while (tl.length > maxTitle && nsize > n.minSize) { nsize -= 0.25; tl = wrapText(title, f.bold, nsize, nameW); }
+  if (tl.length > maxTitle) { tl = tl.slice(0, maxTitle); tl[maxTitle - 1] = `${tl[maxTitle - 1]!.replace(/\s*\S$/, '')}…`; }
+  const nameLines = [...tl, ...(c.sku ? [`арт. ${c.sku}`] : [])];
+  let ny = bv(n.y) - nsize * 0.78;
+  for (const l of nameLines) { page.drawText(l, { x: bu(n.x), y: ny, size: nsize, font: f.bold, color: BLACK }); ny -= nsize * n.lead; }
 
   // conformity mark
   if (c.showMark) {
@@ -223,6 +246,7 @@ function drawTemplate(page: PDFPage, tpl: { emb: PDFEmbeddedPage; mirrored: bool
 export async function renderCardsPdf(template: Uint8Array, cards: CardContent[]): Promise<{ pdf: Buffer; fits: boolean[] }> {
   const src = await PDFDocument.load(template);
   const sp = src.getPage(0);
+  stripPage(sp); // embedPage copies the whole page node; private data would ride along into every card PDF
   const trim = sp.getTrimBox(), bleed = sp.getBleedBox();
   const scale = C / trim.width;
   const eps = 0.01;

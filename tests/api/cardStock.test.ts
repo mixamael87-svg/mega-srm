@@ -98,4 +98,16 @@ describe('card stock', () => {
     expect(adj).toHaveLength(1);
     expect(adj[0]).toMatchObject({ comment: 'перерахунок', factQty: 0, qty: -5 });
   });
+
+  it('parallel adjustments of one card end at the counted fact (no lost update)', async () => {
+    const c = await card('0001');
+    await move(c, { kind: 'IN', qty: 5 });
+    for (let i = 0; i < 5; i++) {
+      await Promise.all([
+        inventory(req('/api/cards/inventory', post({ rows: [{ cardId: c, fact: 10 + i }] }), m)),
+        move(c, { kind: 'ADJUST', fact: 10 + i }),
+      ]);
+      expect(await balance(c)).toBe(10 + i);
+    }
+  });
 });

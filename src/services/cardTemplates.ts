@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { PDFDocument } from 'pdf-lib';
 import { HttpError } from '../http/errors';
 import { maxTac } from '../cards/tac';
+import { stripTemplate } from '../cards/renderCardPdf';
 
 export const TAC_LIMIT = 250;
 export type TemplateInfo = { id: number; fileName: string; createdAt: string };
@@ -21,6 +22,7 @@ export function createCardTemplateService(prisma: PrismaClient) {
     async upload(userId: number, fileName: string, bytes: Uint8Array): Promise<{ id: number; maxTac: number | null; warning?: string }> {
       const pages = await PDFDocument.load(bytes, { updateMetadata: false }).then(d => d.getPageCount()).catch(() => 0);
       if (pages !== 1) throw new HttpError(400, 'Шаблон — PDF з однією сторінкою');
+      bytes = await stripTemplate(bytes); // keep only the artwork: Illustrator private data is ~14 MB
       const tac = await maxTac(bytes);
       const id = await prisma.$transaction(async tx => {
         await tx.cardTemplate.updateMany({ where: { active: true }, data: { active: false } });

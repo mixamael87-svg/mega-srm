@@ -30,7 +30,7 @@ export const BACK = {
   /** body text block: first line = title in bold, then the text */
   text: { x: 5.1, y: 14.0, w: 65.0, h: 32.0 },
   /** title + "арт. NNNN", bold */
-  name: { x: 72.1, y: 13.1, w: 22.8, size: 5, lead: 1.2, markW: 7 },
+  name: { x: 72.1, y: 13.1, w: 22.8, size: 5, minSize: 4, lead: 1.2, markW: 7, lines: 4 },
   /** EAN-13: bars from barsX, 95 modules over barsW; first digit left of the bars */
   barcode: { digitX: 73.1, barsX: 75.0, barsW: 19.9, top: 27.0, barsH: 7.9, guardExtra: 1.1, digitsSize: 6.5 },
   /** conformity mark: top-right of the back panel */

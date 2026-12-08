@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { PDFDocument, cmyk } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, cmyk } from 'pdf-lib';
+import { randomBytes } from 'node:crypto';
 import { cardFits, renderCardsPdf, type CardContent } from '../../src/cards/renderCardPdf';
 import { BACK_MIN_SIZE, CARD_COLORS, MM } from '../../src/cards/layout';
 
@@ -124,5 +125,27 @@ describe('renderCardsPdf', () => {
     let dark = 0, all = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { all++; if (px[y * w + x]! < 128) dark++; }
     expect(dark / all).toBeGreaterThan(0.04);
+  });
+
+  it('drops Illustrator private data of the template (output stays small)', async () => {
+    const doc = await PDFDocument.load(await template());
+    const junk = PDFRawStream.of(doc.context.obj({}), new Uint8Array(randomBytes(3_000_000))); // like AIPrivateData
+    const page = doc.getPage(0);
+    page.node.set(PDFName.of('PieceInfo'), doc.context.obj({ Illustrator: doc.context.obj({ Private: doc.context.register(junk) }) }));
+    const bloated = await doc.save();
+    expect(bloated.length).toBeGreaterThan(1_000_000);
+    const { pdf } = await renderCardsPdf(bloated, [card()]);
+    expect(pdf.length).toBeLessThan(bloated.length / 2);
+    expect(Buffer.from(pdf).toString('latin1')).not.toMatch(/PieceInfo/);
+  });
+
+  it('always keeps the «арт.» line, even with a long title next to the conformity mark', async (ctx) => {
+    try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); } catch { ctx.skip(); }
+    const { pdf } = await renderCardsPdf(await template(), [card({ sku: '0422', title: 'Прорізувач силіконовий «Фрукти» без футляра', showMark: true, barcode: '4826077004224' })]);
+    const dir = mkdtempSync(path.join(tmpdir(), 'card-'));
+    writeFileSync(path.join(dir, 'c.pdf'), pdf);
+    const text = execFileSync('pdftotext', [path.join(dir, 'c.pdf'), '-'], { encoding: 'utf8' });
+    // the back is turned 180°, so pdftotext reads it reversed: look for the digits and the word in either order
+    expect(text.replace(/\s+/g, '')).toMatch(/арт\.0422|2240\.тра/);
   });
 });

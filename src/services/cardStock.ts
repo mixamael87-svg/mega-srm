@@ -34,8 +34,10 @@ export function createCardStockService(prisma: PrismaClient) {
       date: ymd(m.date), comment: m.comment, user: m.createdBy.login, createdAt: m.createdAt.toISOString(), balanceAfter: after.get(m.id) ?? 0,
     }));
   }
-  async function cardExists(tx: Prisma.TransactionClient, cardId: number) {
-    if (!(await tx.card.findUnique({ where: { id: cardId }, select: { id: true } }))) throw new HttpError(404, 'Картку не знайдено');
+  /** Locks the card row for the transaction: balance reads + inserts of one card are serialised (no lost update). */
+  async function lockCard(tx: Prisma.TransactionClient, cardId: number) {
+    const rows = await tx.$queryRaw<{ id: number }[]>`SELECT "id" FROM "Card" WHERE "id" = ${cardId} FOR UPDATE`;
+    if (!rows.length) throw new HttpError(404, 'Картку не знайдено');
   }
 
   return {
@@ -44,7 +46,7 @@ export function createCardStockService(prisma: PrismaClient) {
       const date = toDate(i.date);
       const comment = (i.comment ?? '').trim();
       const id = await prisma.$transaction(async tx => {
-        await cardExists(tx, cardId);
+        await lockCard(tx, cardId);
         if (i.kind === 'ADJUST') {
           if (i.fact === undefined) throw new HttpError(400, 'Вкажіть фактичний залишок');
           const qty = adjustDelta(await balanceOf(tx, cardId), i.fact);
@@ -81,9 +83,10 @@ export function createCardStockService(prisma: PrismaClient) {
       const date = toDate(undefined);
       return prisma.$transaction(async tx => {
         let adjusted = 0;
-        for (const r of rows) {
+        // ascending id order: two inventories never lock the same cards in opposite order
+        for (const r of [...rows].sort((a, b) => a.cardId - b.cardId)) {
           if (r.fact === null) continue;
-          await cardExists(tx, r.cardId);
+          await lockCard(tx, r.cardId);
           const qty = adjustDelta(await balanceOf(tx, r.cardId), r.fact);
           if (qty === 0) continue;
           await tx.cardMovement.create({ data: { cardId: r.cardId, kind: 'ADJUST', qty, factQty: r.fact, date, comment: comment.trim(), createdById: userId } });
