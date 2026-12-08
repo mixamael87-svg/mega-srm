@@ -18,6 +18,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <a href="/clients">Клієнти</a>
           <a href="/reports">Звіти клієнтів</a>
           <a href="/labels">Наклейки</a>
+          <a href="/cards">Картки</a>
           <a href="/settings/fops">Наші ФОП</a>
           {user.role === 'admin' && <a href="/settings/users">Користувачі</a>}
         </nav>

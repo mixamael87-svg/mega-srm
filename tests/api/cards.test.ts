@@ -5,6 +5,7 @@ import { POST as login } from '../../app/api/auth/login/route';
 import { GET as listCards, POST as createCard } from '../../app/api/cards/route';
 import { GET as getCard, PATCH as patchCard, DELETE as deleteCard } from '../../app/api/cards/[id]/route';
 import { POST as importCards } from '../../app/api/cards/import/route';
+import { GET as labelBySku } from '../../app/api/labels/by-sku/[sku]/route';
 
 const req = (url: string, init: RequestInit = {}, cookie = '') =>
   new Request(`http://localhost${url}`, { ...init, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) } });
@@ -91,5 +92,14 @@ describe('cards API', () => {
     expect(await (await importCards(req('/api/cards/import', post(items), a))).json()).toEqual({ created: 2, updated: 0 });
     expect(await (await importCards(req('/api/cards/import', post(items), a))).json()).toEqual({ created: 0, updated: 2 });
     expect(await prisma.card.count()).toBe(2);
+  });
+
+  it('shows the label text of the same sku from the "Загальна" set for comparison', async () => {
+    const zag = await prisma.labelSet.findFirstOrThrow({ where: { name: 'Загальна' } });
+    await prisma.label.create({ data: { setId: zag.id, sku: '0001', text: 'Ніблер\nАрт. 0001' } });
+    const sku = (s: string) => ({ params: Promise.resolve({ sku: s }) });
+    expect((await labelBySku(req('/x'), sku('0001'))).status).toBe(401);
+    expect(await (await labelBySku(req('/x', {}, m), sku('0001'))).json()).toEqual({ text: 'Ніблер\nАрт. 0001' });
+    expect(await (await labelBySku(req('/x', {}, m), sku('0002'))).json()).toEqual({ text: null });
   });
 });
