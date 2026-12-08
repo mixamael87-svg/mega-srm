@@ -199,13 +199,13 @@ def clean(sku: str | None, title: str, text: str, notes: list[str], lab: dict | 
     if had_tm:
         tail.append('Виготовлено на замовлення ТМ «MegaZayka».')
     # owner 08.12: bath series 09xx without a «Загальна» label is made by Dongguan Jingbao, as 0909/0935
-    dongguan = 'Dongguan' in lt or (not lab and bool(sku) and sku.startswith('09'))
+    dongguan = 'Dongguan' in lt or (bool(sku) and sku.startswith('09') and 'YIWU' not in lt)
     tail += [MANUFACTURER_DONGGUAN if dongguan else MANUFACTURER, IMPORTER]
     if CLAIMS in lt:
         tail.append(CLAIMS)
     if dongguan and 'YIWU' in text:
         notes.append('виробник Dongguan Jingbao (як на наклейці), у таблиці було YIWU')
-    if not lab and sku and sku.startswith('09') and 'YIWU' in text:
+    if sku and sku.startswith('09') and 'YIWU' not in lt and 'Dongguan' not in lt and 'YIWU' in text:
         notes.append('виробник Dongguan Jingbao (рішення власника 08.12), у таблиці було YIWU')
     return (out + '\n' + '\n'.join(tail)).strip()
 
