@@ -33,6 +33,8 @@ model User {
   documents       Document[]
   versions        DocumentVersion[]
   reportDocuments ReportDocument[]
+  cardMoves       CardMovement[]
+  cardTemplates   CardTemplate[]
 }
 
 /// Наш ФОП (постачальник)
@@ -235,4 +237,57 @@ model ReportCounter {
   fop OurFop @relation(fields: [fopId], references: [id], onDelete: Cascade)
 
   @@id([kind, fopId, year, month])
+}
+
+// ---------- Картки (cardboard tags) ----------
+
+enum CardMoveKind {
+  IN
+  OUT
+  ADJUST
+}
+
+/** One cardboard tag per sku; sku = null only for the universal card. */
+model Card {
+  id        Int      @id @default(autoincrement())
+  sku       String?  @unique
+  title     String
+  age       String   @default("")
+  text      String   @default("") @db.Text
+  barcode   String   @default("")
+  showMark  Boolean  @default(false)
+  comment   String   @default("")
+  updatedAt DateTime @updatedAt
+
+  moves CardMovement[]
+}
+
+/** Stock movement of printed cards; balance = sum(qty). */
+model CardMovement {
+  id          Int          @id @default(autoincrement())
+  cardId      Int
+  kind        CardMoveKind
+  qty         Int
+  factQty     Int?
+  date        DateTime     @db.Date
+  comment     String       @default("")
+  createdById Int
+  createdAt   DateTime     @default(now())
+
+  card      Card @relation(fields: [cardId], references: [id], onDelete: Restrict)
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([cardId, date])
+}
+
+/** Designer's blank card (PDF); one active at a time. */
+model CardTemplate {
+  id           Int      @id @default(autoincrement())
+  fileName     String
+  pdf          Bytes
+  active       Boolean  @default(false)
+  uploadedById Int
+  createdAt    DateTime @default(now())
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
 }
