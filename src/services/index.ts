@@ -7,3 +7,6 @@ export const documentService = () => createDocumentService({ prisma, get sd() { 
 import { createLabelService } from './labels';
 
 export const labelService = () => createLabelService(prisma);
+import { createCardService } from './cards';
+
+export const cardService = () => createCardService(prisma);
