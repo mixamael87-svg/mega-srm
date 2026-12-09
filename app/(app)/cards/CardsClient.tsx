@@ -58,7 +58,7 @@ export function CardsClient({ isAdmin }: { isAdmin: boolean }) {
         {tab === 'cards' && (
           <div className="row">
             <button onClick={() => setShowTpl(v => !v)}>Шаблон картки</button>
-            <button disabled={!picked.size || busy} onClick={downloadPicked}>PDF вибраних{picked.size ? ` (${picked.size})` : ''}</button>
+            <button disabled={!picked.size || busy || !hasTpl} title={hasTpl ? '' : 'Спершу завантажте шаблон картки'} onClick={downloadPicked}>PDF вибраних{picked.size ? ` (${picked.size})` : ''}</button>
             <button className="primary" onClick={() => { setEdit('new'); setError(''); }}>+ Нова картка</button>
           </div>
         )}
@@ -67,7 +67,12 @@ export function CardsClient({ isAdmin }: { isAdmin: boolean }) {
       <div className="tabs" role="tablist">
         {TABS.map(([t, name]) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => { setTab(t); setError(''); }}>{name}</button>)}
       </div>
-      {error && <div className="card error">{error}</div>}
+      {error && <div className="card error" role="alert" ref={el => el?.scrollIntoView({ block: 'center' })}>{error}</div>}
+      {tab === 'cards' && !hasTpl && (
+        <div className="card error">
+          PDF карток поки недоступні: не завантажено шаблон (підкладку). {isAdmin ? 'Натисніть «Шаблон картки» і завантажте PDF підкладки.' : 'Попросіть адміністратора завантажити шаблон.'}
+        </div>
+      )}
 
       {tab === 'cards' && (
         <>

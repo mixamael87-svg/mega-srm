@@ -67,10 +67,12 @@ test('cards: admin uploads the template, sees the preview and downloads selected
   d.addPage([100 * MM, 100 * MM]).drawRectangle({ x: 0, y: 0, width: 100 * MM, height: 100 * MM, color: cmyk(0.2, 0, 0.05, 0) });
   const tpl = Buffer.from(await d.save());
 
+  await expect(page.getByText('PDF карток поки недоступні')).toBeVisible();
   await page.getByRole('button', { name: 'Шаблон картки' }).click();
   await page.getByLabel('Файл шаблону (PDF)').setInputFiles({ name: 'Картки.pdf', mimeType: 'application/pdf', buffer: tpl });
   await page.getByRole('button', { name: 'Завантажити шаблон' }).click();
   await expect(page.getByText('Активний шаблон: Картки.pdf')).toBeVisible();
+  await expect(page.getByText('PDF карток поки недоступні')).toBeHidden();
 
   const row = page.getByRole('row').filter({ hasText: '0001' });
   await row.getByRole('button', { name: 'Змінити' }).click();
