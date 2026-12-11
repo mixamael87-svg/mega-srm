@@ -35,11 +35,31 @@ export type SdOrganization = { id: number; title: string; egrpou: string; iban: 
 
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 
+/**
+ * Which SalesDrive limit (10/min, 100/h, 1000/day — shared by every program using the API key) a 429 means.
+ * The 429 format is not documented: we use Retry-After if present, otherwise how long SalesDrive has been refusing.
+ */
+export function rateLimitMessage(opts: { retryAfterSec: number | null; refusingForMs: number; sdMessage: string }): string {
+  const note = opts.sdMessage ? ` (SalesDrive: ${opts.sdMessage})` : '';
+  const ra = opts.retryAfterSec;
+  if (ra != null && ra > 0) {
+    const wait = ra <= 90 ? 'за хвилину' : `через ${Math.ceil(ra / 60)} хв`;
+    const which = ra <= 90 ? 'хвилинний ліміт SalesDrive (10 запитів/хв)' : ra <= 3600 ? 'годинний ліміт SalesDrive (100 запитів/год)' : 'денний ліміт SalesDrive (1000 запитів/добу)';
+    return `Вичерпано ${which}. Спробуйте ${wait}.${note}`;
+  }
+  const min = Math.floor(opts.refusingForMs / 60_000);
+  if (opts.refusingForMs < 70_000) return `Вичерпано хвилинний ліміт SalesDrive (10 запитів/хв). Спробуйте за хвилину.${note}`;
+  const which = opts.refusingForMs <= 60 * 60_000 ? 'годинний ліміт SalesDrive (100 запитів/год)' : 'денний ліміт SalesDrive (1000 запитів/добу)';
+  return `Схоже, вичерпано ${which}: відмовляє вже ${min} хв. Ліміт спільний для всіх програм з цим API-ключем; спробуйте пізніше.${note}`;
+}
+
 export function createSalesDriveClient(cfg: SalesDriveConfig) {
   const f = cfg.fetch ?? fetch;
   const now = cfg.now ?? Date.now;
   const base = cfg.baseUrl.replace(/\/+$/, '');
   let catalog: { at: number; items: SdProduct[] } | null = null;
+  /** When SalesDrive started answering 429 (null while it answers normally). */
+  let limitedSince: number | null = null;
 
   async function getText(url: string, withKey: boolean): Promise<string> {
     let res: Response;
@@ -49,7 +69,16 @@ export function createSalesDriveClient(cfg: SalesDriveConfig) {
       throw new SalesDriveError(`SalesDrive недоступний: ${(e as Error).message}`, 0);
     }
     const text = await res.text();
-    if (res.status === 429) throw new SalesDriveError('Забагато запитів до SalesDrive, спробуйте за хвилину', 429);
+    if (res.status === 429) {
+      limitedSince ??= now();
+      let sdMessage = '';
+      try { const b = JSON.parse(text); sdMessage = String(b?.message ?? b?.error ?? '').slice(0, 200); } catch { /* not JSON */ }
+      const raHeader = res.headers.get('retry-after');
+      const retryAfterSec = raHeader && /^\d+$/.test(raHeader.trim()) ? Number(raHeader) : null;
+      console.warn(`[salesdrive] 429 retry-after=${raHeader ?? '-'} body=${text.slice(0, 300)}`);
+      throw new SalesDriveError(rateLimitMessage({ retryAfterSec, refusingForMs: now() - limitedSince, sdMessage }), 429);
+    }
+    if (res.ok) limitedSince = null;
     if (res.status === 401 || res.status === 403) throw new SalesDriveError('SalesDrive відхилив API-ключ', res.status);
     if (!res.ok) throw new SalesDriveError(`Помилка SalesDrive (HTTP ${res.status})`, res.status);
     return text;

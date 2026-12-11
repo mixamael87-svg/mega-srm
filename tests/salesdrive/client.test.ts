@@ -6,13 +6,13 @@ const raw = readFileSync(new URL('../fixtures/sd-order-raw.json', import.meta.ur
 const yml = readFileSync(new URL('../fixtures/catalog.yml.xml', import.meta.url), 'utf8');
 
 type Call = { url: string; headers: Record<string, string> };
-function mockFetch(routes: (url: URL) => { status?: number; body: string }) {
+function mockFetch(routes: (url: URL) => { status?: number; body: string; headers?: Record<string, string> }) {
   const calls: Call[] = [];
   const f = (async (input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     calls.push({ url: url.toString(), headers: Object.fromEntries(new Headers(init?.headers).entries()) });
     const r = routes(url);
-    return new Response(r.body, { status: r.status ?? 200 });
+    return new Response(r.body, { status: r.status ?? 200, headers: r.headers });
   }) as typeof fetch;
   return { f, calls };
 }
@@ -56,9 +56,43 @@ describe('getOrder', () => {
     const { f } = mockFetch(() => ({ status: 401, body: '{"status":"error","message":"bad key"}' }));
     await expect(createSalesDriveClient(cfg(f)).getOrder(5)).rejects.toMatchObject({ name: 'SalesDriveError', status: 401 });
   });
-  it('HTTP 429 → readable message', async () => {
+  it('HTTP 429, first time → minute limit', async () => {
     const { f } = mockFetch(() => ({ status: 429, body: '' }));
-    await expect(createSalesDriveClient(cfg(f)).getOrder(5)).rejects.toThrow('Забагато запитів до SalesDrive');
+    await expect(createSalesDriveClient(cfg(f)).getOrder(5)).rejects.toThrow('Вичерпано хвилинний ліміт SalesDrive (10 запитів/хв). Спробуйте за хвилину.');
+  });
+  it('HTTP 429 still after 70 s → hourly limit, with how long it lasts', async () => {
+    let now = 1_000_000;
+    const { f } = mockFetch(() => ({ status: 429, body: '' }));
+    const c = createSalesDriveClient(cfg(f, { now: () => now }));
+    await expect(c.getOrder(5)).rejects.toThrow('хвилинний');
+    now += 5 * 60_000;
+    await expect(c.getOrder(5)).rejects.toThrow('Схоже, вичерпано годинний ліміт SalesDrive (100 запитів/год): відмовляє вже 5 хв. Ліміт спільний для всіх програм з цим API-ключем; спробуйте пізніше.');
+  });
+  it('HTTP 429 for over an hour → daily limit', async () => {
+    let now = 1_000_000;
+    const { f } = mockFetch(() => ({ status: 429, body: '' }));
+    const c = createSalesDriveClient(cfg(f, { now: () => now }));
+    await expect(c.getOrder(5)).rejects.toThrow('хвилинний');
+    now += 65 * 60_000;
+    await expect(c.getOrder(5)).rejects.toThrow('Схоже, вичерпано денний ліміт SalesDrive (1000 запитів/добу): відмовляє вже 65 хв.');
+  });
+  it('a successful answer resets the streak', async () => {
+    let now = 1_000_000, ok = false;
+    const { f } = mockFetch(() => (ok ? { body: empty } : { status: 429, body: '' }));
+    const c = createSalesDriveClient(cfg(f, { now: () => now }));
+    await expect(c.getOrder(5)).rejects.toThrow('хвилинний');
+    now += 5 * 60_000; ok = true;
+    await c.getOrder(5);
+    ok = false; now += 1000;
+    await expect(c.getOrder(5)).rejects.toThrow('хвилинний');
+  });
+  it('Retry-After header decides the limit and the wait', async () => {
+    const { f } = mockFetch(() => ({ status: 429, body: '', headers: { 'Retry-After': '1500' } }));
+    await expect(createSalesDriveClient(cfg(f)).getOrder(5)).rejects.toThrow('Вичерпано годинний ліміт SalesDrive (100 запитів/год). Спробуйте через 25 хв.');
+  });
+  it("SalesDrive's own message is shown too", async () => {
+    const { f } = mockFetch(() => ({ status: 429, body: '{"status":"error","message":"Hourly limit exceeded"}' }));
+    await expect(createSalesDriveClient(cfg(f)).getOrder(5)).rejects.toThrow('(SalesDrive: Hourly limit exceeded)');
   });
   it('status:error in 200 body → SalesDriveError', async () => {
     const { f } = mockFetch(() => ({ body: '{"status":"error","message":"Access denied"}' }));
