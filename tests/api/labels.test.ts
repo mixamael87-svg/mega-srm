@@ -116,6 +116,16 @@ describe('labels API', () => {
     expect([bad.status, (await bad.json()).error]).toEqual([400, 'Вкажіть текст наклейки']);
   });
 
+  it('create and edit responses say whether the label fits', async () => {
+    const c = await createLabel(req('/x', post({ sku: '0205', text: 'Пляшечка\nарт. 0205' }), m), params(zag));
+    expect(c.status).toBe(201);
+    const created = await c.json();
+    expect(created.fits).toBe(true);
+    const e = await patchLabel(req('/x', patch({ text: 'дуже довгий текст '.repeat(400) }), m), params(created.id));
+    expect(e.status).toBe(200);
+    expect((await e.json()).fits).toBe(false);
+  });
+
   it('preview returns a one-page PDF', async () => {
     const l = await (await createLabel(req('/x', post({ sku: '0205', text: 'Пляшка' }), m), params(zag))).json();
     const r = await preview(req('/x', {}, m), params(l.id));

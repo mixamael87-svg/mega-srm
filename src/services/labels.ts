@@ -45,6 +45,9 @@ function normText(text: string | undefined, barcode: string): string {
   if (!t && !barcode) throw new HttpError(400, 'Вкажіть текст наклейки');
   return t;
 }
+/** A label with `fits`: whether its text fits on the label at the smallest allowed font. */
+const withFits = async (l: Label): Promise<Label & { fits: boolean }> => ({ ...l, fits: await labelFits(toContent(l)) });
+
 export const toContent = (l: Pick<Label, 'text' | 'align' | 'showMark' | 'barcode'>): LabelContent =>
   ({ text: l.text, align: l.align, showMark: l.showMark, barcode: l.barcode });
 
@@ -102,7 +105,7 @@ export function createLabelService(prisma: PrismaClient) {
         where: { setId, ...(s ? { OR: [{ sku: contains }, { title: contains }, { text: contains }] } : {}) },
         orderBy: [{ sku: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' }],
       });
-      return Promise.all(rows.map(async r => ({ ...r, fits: await labelFits(toContent(r)) })));
+      return Promise.all(rows.map(withFits));
     },
     async getLabel(id: number) {
       const l = await prisma.label.findUnique({ where: { id } });
@@ -119,7 +122,7 @@ export function createLabelService(prisma: PrismaClient) {
         barcode, noPrint: input.noPrint ?? false, extraLabelId: input.extraLabelId ?? null,
       } as const;
       await checkExtra(setId, data.extraLabelId);
-      try { return await prisma.label.create({ data }); }
+      try { return await withFits(await prisma.label.create({ data })); }
       catch (e) { if (isUnique(e)) throw dupSku(sku); throw e; }
     },
     async updateLabel(id: number, input: LabelInput) {
@@ -136,7 +139,7 @@ export function createLabelService(prisma: PrismaClient) {
       else if (input.sku !== undefined && cur.barcode === ean13FromSku(cur.sku ?? '')) data.barcode = sku ? ean13FromSku(sku) : '';
       if (input.text !== undefined) data.text = normText(input.text, String(data.barcode ?? cur.barcode));
       if (input.extraLabelId !== undefined) { await checkExtra(cur.setId, input.extraLabelId, id); data.extraLabelId = input.extraLabelId; }
-      try { return await prisma.label.update({ where: { id }, data }); }
+      try { return await withFits(await prisma.label.update({ where: { id }, data })); }
       catch (e) { if (isUnique(e)) throw dupSku(sku); throw e; }
     },
     async deleteLabel(id: number) {
