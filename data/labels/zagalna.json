@@ -411,7 +411,7 @@
   "align": "center",
   "showMark": true,
   "barcode": "4826077004194",
-  "noPrint": false
+  "noPrint": true
  },
  {
   "sku": "0425",
